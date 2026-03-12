@@ -1,0 +1,13 @@
+{
+  "name": "PixelParty",
+  "short_name": "PixelParty",
+  "description": "Mini-jeux multijoueur en ligne",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f0f1a",
+  "theme_color": "#7c6aff",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PixelParty 🎮</title>
+  <link rel="stylesheet" href="/css/main.css" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#7c6aff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PixelParty" />
+  <link rel="apple-touch-icon" href="/icons/icon.svg" />
+</head>
+<body>
+
+  <!-- ── ONBOARDING MODAL ── -->
+  <div id="onboarding-modal" style="display:none; position:fixed; inset:0; z-index:1000; background:rgba(15,15,26,.96); backdrop-filter:blur(8px); align-items:center; justify-content:center;">
+    <div class="ob-box">
+      <div class="ob-logo">🎮 <span>PixelParty</span></div>
+      <h2>Bienvenue !</h2>
+      <p>Crée ton profil pour jouer avec tes amis.</p>
+      <div class="field-group">
+        <label>Ton pseudo</label>
+        <input id="ob-pseudo" type="text" maxlength="16" placeholder="Ex: Picasso42" autocomplete="off" />
+      </div>
+      <div class="field-group">
+        <label>Genre</label>
+        <select id="ob-gender" class="ob-select">
+          <option value="homme">♂ Homme</option>
+          <option value="femme">♀ Femme</option>
+          <option value="autre">⚧ Autre / Non-binaire</option>
+        </select>
+      </div>
+      <button class="btn btn-primary full" onclick="completeOnboarding()">C'est parti !</button>
+    </div>
+  </div>
+
+  <!-- ── PROFILE WIDGET (fixed top-right) ── -->
+  <div id="profile-widget" class="profile-widget"></div>
+
+  <!-- ── INVITE NOTIFICATION ── -->
+  <div id="invite-notification" class="invite-notif">
+    <div class="inv-content">
+      <div class="inv-info">
+        <span class="inv-icon">🎮</span>
+        <div>
+          <div class="inv-from"><strong id="invite-from"></strong> t'invite !</div>
+          <div class="inv-game" id="invite-game"></div>
+        </div>
+      </div>
+      <div class="inv-actions">
+        <button class="btn btn-primary sm" onclick="acceptInvite()">Rejoindre</button>
+        <button class="btn btn-ghost sm" onclick="dismissInvite()">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── HOME ── -->
+  <div id="page-home" class="page active">
+    <div class="home-bg"></div>
+    <header class="home-header">
+      <div class="logo">
+        <span class="logo-pixel">Pixel</span><span class="logo-party">Party</span>
+        <div class="logo-sub">Mini-jeux multijoueur</div>
+      </div>
+    </header>
+
+    <main class="home-main">
+      <div class="games-grid">
+
+        <div class="game-card" data-game="sketch">
+          <div class="game-card-icon">✏️</div>
+          <div class="game-card-body">
+            <h2>Dessine &amp; Devine</h2>
+            <p>Un joueur dessine, les autres devinent le mot. Qui sera le plus rapide ?</p>
+            <div class="game-meta">
+              <span class="badge">2–8 joueurs</span>
+              <span class="badge live">En ligne</span>
+            </div>
+          </div>
+          <button class="btn btn-primary card-btn" onclick="autoPlaySketch()">Jouer →</button>
+        </div>
+
+        <div class="game-card">
+          <div class="game-card-icon">⚡</div>
+          <div class="game-card-body">
+            <h2>Quiz Éclair</h2>
+            <p>60 questions, 4 choix, 15 secondes. Réponds vite et juste pour grimper au classement !</p>
+            <div class="game-meta">
+              <span class="badge">2–8 joueurs</span>
+              <span class="badge live">En ligne</span>
+            </div>
+          </div>
+          <button class="btn btn-primary card-btn" onclick="autoPlayGame('quiz')">Jouer →</button>
+        </div>
+
+        <div class="game-card">
+          <div class="game-card-icon">💣</div>
+          <div class="game-card-body">
+            <h2>Bombe à Mots</h2>
+            <p>La bombe tourne, tu dois trouver un mot de la catégorie avant qu'elle explose sur toi !</p>
+            <div class="game-meta">
+              <span class="badge">2–6 joueurs</span>
+              <span class="badge live">En ligne</span>
+            </div>
+          </div>
+          <button class="btn btn-primary card-btn" onclick="autoPlayGame('bomb')">Jouer →</button>
+        </div>
+
+        <div class="game-card">
+          <div class="game-card-icon">🎲</div>
+          <div class="game-card-body">
+            <h2>Menteur !</h2>
+            <p>Lance tes dés en secret, fais des mises, bluff — ou crie "Menteur !" pour démasquer ton adversaire.</p>
+            <div class="game-meta">
+              <span class="badge">2–6 joueurs</span>
+              <span class="badge live">En ligne</span>
+            </div>
+          </div>
+          <button class="btn btn-primary card-btn" onclick="autoPlayGame('liar')">Jouer →</button>
+        </div>
+
+      </div>
+    </main>
+
+    <div class="home-particles" id="particles"></div>
+  </div>
+
+  <!-- ── SKETCH LOBBY ── -->
+  <div id="page-sketch-lobby" class="page">
+    <button class="btn-back" onclick="showPage('home')">← Retour</button>
+    <div class="lobby-wrap">
+      <div class="lobby-logo">✏️ Dessine &amp; Devine</div>
+      <div class="lobby-box">
+        <div id="lobby-form">
+          <h2>Rejoindre une partie</h2>
+          <div class="field-group">
+            <label>Ton pseudo</label>
+            <input id="input-name" type="text" maxlength="16" placeholder="Ex: Picasso42" />
+          </div>
+          <div class="field-group">
+            <label>Code de salle</label>
+            <div class="row-inputs">
+              <input id="input-room" type="text" maxlength="6" placeholder="Ex: ABC123" style="text-transform:uppercase" />
+              <button class="btn btn-secondary" onclick="generateRoomCode()">Générer</button>
+            </div>
+          </div>
+          <button class="btn btn-primary full" onclick="joinSketchRoom()">Rejoindre</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── SKETCH GAME ── -->
+  <div id="page-sketch-game" class="page">
+    <div class="game-layout">
+
+      <!-- Sidebar gauche: joueurs -->
+      <div class="sidebar-left">
+        <div class="sidebar-title">Joueurs</div>
+        <div id="players-list"></div>
+      </div>
+
+      <!-- Zone centrale -->
+      <div class="game-center">
+        <div class="game-topbar">
+          <div class="topbar-left">
+            <button class="btn-back-sm" onclick="leaveGame()">✕</button>
+            <span id="room-code-display"></span>
+          </div>
+          <div class="topbar-center">
+            <div id="word-display" class="word-display">En attente...</div>
+            <div id="word-choices" class="word-choices hidden"></div>
+          </div>
+          <div class="topbar-right">
+            <div class="timer-ring">
+              <svg viewBox="0 0 48 48">
+                <circle cx="24" cy="24" r="20" class="timer-bg"/>
+                <circle cx="24" cy="24" r="20" class="timer-fill" id="timer-circle"/>
+              </svg>
+              <span id="timer-text">80</span>
+            </div>
+            <div class="round-info">
+              Manche <span id="round-num">1</span>/<span id="round-max">3</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="game-canvas" width="800" height="520"></canvas>
+          <div id="overlay-lobby" class="canvas-overlay">
+            <div class="lobby-particles" id="lobby-particles"></div>
+            <div class="waiting-room-card">
+              <div class="wr-header">
+                <span class="wr-game-icon">✏️</span>
+                <span class="wr-game-title">Dessine &amp; Devine</span>
+                <button class="wr-close-btn" onclick="leaveGame()" title="Quitter">✕</button>
+              </div>
+              <div class="wr-code-block">
+                <div class="wr-code-label">CODE DE SALLE</div>
+                <div class="wr-code-val" id="overlay-room-code"></div>
+              </div>
+              <div class="wr-players-section">
+                <div class="wr-section-title">
+                  JOUEURS <span id="overlay-players-count" class="wr-count"></span>
+                </div>
+                <div id="wr-player-slots" class="wr-player-slots"></div>
+              </div>
+              <div class="waiting-friends-section">
+                <div class="wf-title">Inviter des amis en ligne</div>
+                <div id="waiting-friends-list"></div>
+              </div>
+              <div class="wr-footer">
+                <button class="btn btn-primary full" id="btn-start" onclick="startGame()" style="display:none">
+                  🚀 Démarrer la partie
+                </button>
+                <p class="wr-hint" id="overlay-hint">En attente de joueurs…</p>
+              </div>
+            </div>
+          </div>
+          <div id="overlay-roundend" class="canvas-overlay hidden">
+            <div class="overlay-content">
+              <h2>⏱ Temps écoulé !</h2>
+              <p>Le mot était : <strong id="reveal-word"></strong></p>
+            </div>
+          </div>
+          <div id="overlay-gameend" class="canvas-overlay hidden">
+            <div class="overlay-content gameend">
+              <h2>🏆 Partie terminée !</h2>
+              <div id="final-scores"></div>
+              <p class="overlay-hint">Nouvelle partie dans <span id="restart-countdown">15</span>s…</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Toolbar de dessin -->
+        <div class="draw-toolbar" id="draw-toolbar">
+          <div class="tool-group">
+            <button class="tool-btn active" id="tool-brush" title="Pinceau" onclick="setTool('brush')">🖌️</button>
+            <button class="tool-btn" id="tool-eraser" title="Gomme" onclick="setTool('eraser')">🧹</button>
+            <button class="tool-btn" id="tool-fill" title="Remplir" onclick="setTool('fill')">🪣</button>
+          </div>
+          <div class="tool-group">
+            <input type="range" id="brush-size" min="2" max="40" value="6" title="Taille" />
+          </div>
+          <div class="tool-group colors-group" id="color-palette"></div>
+          <div class="tool-group">
+            <button class="tool-btn" title="Effacer tout" onclick="clearCanvas()">🗑️</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sidebar droite: chat -->
+      <div class="sidebar-right">
+        <div class="sidebar-title">Chat / Devinettes</div>
+        <div id="chat-messages"></div>
+        <div class="chat-input-row">
+          <input id="chat-input" type="text" placeholder="Tape ton mot…" maxlength="60" />
+          <button class="btn btn-primary sm" onclick="sendGuess()">➤</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/notifications.js"></script>
+  <script src="/js/identity.js"></script>
+  <script src="/js/sketch.js"></script>
+  <script src="/js/main.js"></script>
+</body>
+</html>

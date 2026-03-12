@@ -1,0 +1,32 @@
+# ── Dependencies ─────────────────────────────────────────────────
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# ── Environment / secrets ─────────────────────────────────────────
+.env
+.env.*
+*.env
+.env.local
+.env.production
+.env.development
+
+# ── VAPID / push notification keys ───────────────────────────────
+vapid.json
+vapid-keys.json
+push-keys.*
+
+# ── OS / editor junk ──────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ── Build / cache ─────────────────────────────────────────────────
+dist/
+build/
+.cache/
+.parcel-cache/
