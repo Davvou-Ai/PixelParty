@@ -1204,5 +1204,359 @@ io.on('connection', (socket) => {
   });
 });
 
+// ═══════════════════════════════════════════════════════════════════════════
+// ─── UNO ──────────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+
+const unoRooms = {};
+
+const UNO_COLORS = ['rouge', 'bleu', 'vert', 'jaune'];
+
+function createUnoDeck() {
+  const deck = [];
+  UNO_COLORS.forEach(color => {
+    deck.push({ color, value: '0', type: 'number' });
+    for (let n = 1; n <= 9; n++) {
+      deck.push({ color, value: String(n), type: 'number' });
+      deck.push({ color, value: String(n), type: 'number' });
+    }
+    ['skip', 'reverse', 'draw2'].forEach(a => {
+      deck.push({ color, value: a, type: 'action' });
+      deck.push({ color, value: a, type: 'action' });
+    });
+  });
+  for (let i = 0; i < 4; i++) {
+    deck.push({ color: 'wild', value: 'wild',  type: 'wild'  });
+    deck.push({ color: 'wild', value: 'wild4', type: 'wild4' });
+  }
+  return deck;
+}
+
+function unoShuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function createUnoRoom(roomId) {
+  return {
+    id: roomId,
+    players: [],         // { id, name, hand: [], saidUno: false }
+    state: 'lobby',      // lobby | playing | gameEnd
+    deck: [],
+    discard: [],
+    currentPlayerIndex: 0,
+    direction: 1,        // 1 = clockwise, -1 = counter-clockwise
+    currentColor: null,
+    pendingDraw: 0,      // stacked draw2 / wild4 penalties
+    timer: null,
+  };
+}
+
+function getUnoRoom(roomId) {
+  if (!unoRooms[roomId]) unoRooms[roomId] = createUnoRoom(roomId);
+  return unoRooms[roomId];
+}
+
+function unoTopCard(room) {
+  return room.discard[room.discard.length - 1] || null;
+}
+
+function unoDrawCard(room) {
+  if (room.deck.length === 0) {
+    // Reshuffle discard (keep top)
+    const top = room.discard.pop();
+    room.deck = unoShuffle(room.discard);
+    room.discard = top ? [top] : [];
+  }
+  return room.deck.pop() || null;
+}
+
+function unoDealCards(room, count) {
+  const cards = [];
+  for (let i = 0; i < count; i++) {
+    const c = unoDrawCard(room);
+    if (c) cards.push(c);
+  }
+  return cards;
+}
+
+function broadcastUnoRoom(roomId) {
+  const room = unoRooms[roomId];
+  if (!room) return;
+  const current = room.players[room.currentPlayerIndex];
+  const top = unoTopCard(room);
+
+  room.players.forEach(p => {
+    io.to(p.id).emit('uno:update', {
+      state: room.state,
+      players: room.players.map(pl => ({
+        id: pl.id,
+        name: pl.name,
+        cardCount: pl.hand.length,
+        saidUno: pl.saidUno,
+        isOut: pl.hand.length === 0,
+      })),
+      myHand: p.hand,
+      topCard: top,
+      currentColor: room.currentColor,
+      currentPlayerId: current?.id ?? null,
+      direction: room.direction,
+      pendingDraw: room.pendingDraw,
+      deckCount: room.deck.length,
+    });
+  });
+}
+
+function unoCanPlay(card, top, currentColor, pendingDraw) {
+  if (pendingDraw > 0) {
+    // Only draw2 on draw2, wild4 on anything
+    if (top && top.value === 'draw2') return card.value === 'draw2' || card.type === 'wild4';
+    if (top && top.value === 'wild4') return card.type === 'wild4';
+    return false;
+  }
+  if (card.type === 'wild' || card.type === 'wild4') return true;
+  if (card.color === currentColor) return true;
+  if (top && card.value === top.value) return true;
+  return false;
+}
+
+function unoNextPlayerIndex(room) {
+  const n = room.players.filter(p => p.hand.length > 0).length;
+  if (n === 0) return room.currentPlayerIndex;
+  let idx = room.currentPlayerIndex;
+  let steps = 0;
+  do {
+    idx = ((idx + room.direction) + room.players.length) % room.players.length;
+    steps++;
+  } while (room.players[idx].hand.length === 0 && steps < room.players.length);
+  return idx;
+}
+
+function startUnoGame(roomId) {
+  const room = unoRooms[roomId];
+  if (!room) return;
+
+  room.deck = unoShuffle(createUnoDeck());
+  room.discard = [];
+  room.direction = 1;
+  room.currentPlayerIndex = 0;
+  room.pendingDraw = 0;
+  room.state = 'playing';
+
+  // Deal 7 cards
+  room.players.forEach(p => {
+    p.hand = unoDealCards(room, 7);
+    p.saidUno = false;
+  });
+
+  // Flip first card (must be a number to start)
+  let startCard;
+  do { startCard = unoDrawCard(room); } while (startCard && startCard.type !== 'number');
+  if (startCard) {
+    room.discard.push(startCard);
+    room.currentColor = startCard.color;
+  }
+
+  broadcastUnoRoom(roomId);
+  io.to(roomId).emit('uno:chat', { type: 'system', text: '🃏 La partie commence ! Bonne chance !' });
+}
+
+function endUnoGame(roomId, winner) {
+  const room = unoRooms[roomId];
+  if (!room) return;
+  room.state = 'gameEnd';
+
+  io.to(roomId).emit('uno:end', {
+    winnerId: winner.id,
+    winnerName: winner.name,
+    players: room.players.map(p => ({ id: p.id, name: p.name, cardCount: p.hand.length })),
+  });
+
+  setTimeout(() => {
+    if (unoRooms[roomId]) {
+      unoRooms[roomId].state = 'lobby';
+      unoRooms[roomId].players.forEach(p => { p.hand = []; p.saidUno = false; });
+      broadcastUnoRoom(roomId);
+    }
+  }, 15000);
+}
+
+io.on('connection', (socket) => {
+  let unoRoom = null;
+
+  socket.on('uno:join', ({ roomId, name }) => {
+    const room = getUnoRoom(roomId);
+    if (room.state !== 'lobby') { socket.emit('uno:error', { msg: 'Partie en cours.' }); return; }
+    if (room.players.length >= 10) { socket.emit('uno:error', { msg: 'Salle pleine (max 10).' }); return; }
+    unoRoom = roomId;
+    const pName = (name || '').trim().slice(0, 16) || 'Anonyme';
+    room.players.push({ id: socket.id, name: pName, hand: [], saidUno: false });
+    socket.join(roomId);
+    socket.emit('uno:joined', { roomId, playerId: socket.id });
+    broadcastUnoRoom(roomId);
+    io.to(roomId).emit('uno:chat', { type: 'system', text: `${pName} a rejoint !` });
+  });
+
+  socket.on('uno:start', ({ roomId }) => {
+    const room = unoRooms[roomId];
+    if (!room || room.state !== 'lobby') return;
+    if (room.players.length < 2) { socket.emit('uno:error', { msg: 'Il faut au moins 2 joueurs.' }); return; }
+    if (room.players[0].id !== socket.id) { socket.emit('uno:error', { msg: 'Seul le premier joueur peut démarrer.' }); return; }
+    startUnoGame(roomId);
+  });
+
+  socket.on('uno:play', ({ roomId, cardIndex, chosenColor }) => {
+    const room = unoRooms[roomId];
+    if (!room || room.state !== 'playing') return;
+
+    const current = room.players[room.currentPlayerIndex];
+    if (!current || current.id !== socket.id) {
+      socket.emit('uno:error', { msg: "Ce n'est pas ton tour !" }); return;
+    }
+
+    const card = current.hand[cardIndex];
+    if (!card) { socket.emit('uno:error', { msg: 'Carte invalide.' }); return; }
+
+    const top = unoTopCard(room);
+    if (!unoCanPlay(card, top, room.currentColor, room.pendingDraw)) {
+      socket.emit('uno:error', { msg: 'Tu ne peux pas jouer cette carte !' }); return;
+    }
+
+    // Play the card
+    current.hand.splice(cardIndex, 1);
+    current.saidUno = false;
+    room.discard.push(card);
+
+    // Wild color
+    if (card.type === 'wild' || card.type === 'wild4') {
+      if (UNO_COLORS.includes(chosenColor)) room.currentColor = chosenColor;
+      else room.currentColor = UNO_COLORS[Math.floor(Math.random() * 4)];
+    } else {
+      room.currentColor = card.color;
+    }
+
+    io.to(roomId).emit('uno:chat', { type: 'system', text: `${current.name} joue ${card.value} ${card.color !== 'wild' ? card.color : room.currentColor}` });
+
+    // Win check
+    if (current.hand.length === 0) {
+      endUnoGame(roomId, current);
+      return;
+    }
+
+    // UNO warning
+    if (current.hand.length === 1) {
+      io.to(roomId).emit('uno:chat', { type: 'system', text: `⚠️ ${current.name} n'a plus qu'une carte !` });
+    }
+
+    // Apply card effects
+    let skip = false;
+    if (card.value === 'skip') {
+      skip = true;
+    } else if (card.value === 'reverse') {
+      room.direction *= -1;
+      if (room.players.filter(p => p.hand.length > 0).length === 2) skip = true;
+    } else if (card.value === 'draw2') {
+      room.pendingDraw += 2;
+      skip = true;
+    } else if (card.value === 'wild4') {
+      room.pendingDraw += 4;
+      skip = true;
+    } else {
+      room.pendingDraw = 0;
+    }
+
+    // Advance turn
+    room.currentPlayerIndex = unoNextPlayerIndex(room);
+    if (skip) room.currentPlayerIndex = unoNextPlayerIndex(room);
+
+    broadcastUnoRoom(roomId);
+  });
+
+  socket.on('uno:draw', ({ roomId }) => {
+    const room = unoRooms[roomId];
+    if (!room || room.state !== 'playing') return;
+
+    const current = room.players[room.currentPlayerIndex];
+    if (!current || current.id !== socket.id) {
+      socket.emit('uno:error', { msg: "Ce n'est pas ton tour !" }); return;
+    }
+
+    const drawCount = room.pendingDraw > 0 ? room.pendingDraw : 1;
+    room.pendingDraw = 0;
+
+    const drawn = unoDealCards(room, drawCount);
+    current.hand.push(...drawn);
+    current.saidUno = false;
+
+    io.to(roomId).emit('uno:chat', { type: 'system', text: `${current.name} pioche ${drawCount} carte${drawCount > 1 ? 's' : ''}.` });
+
+    room.currentPlayerIndex = unoNextPlayerIndex(room);
+    broadcastUnoRoom(roomId);
+  });
+
+  socket.on('uno:uno', ({ roomId }) => {
+    const room = unoRooms[roomId];
+    if (!room || room.state !== 'playing') return;
+    const player = room.players.find(p => p.id === socket.id);
+    if (!player) return;
+
+    if (player.hand.length === 1) {
+      player.saidUno = true;
+      io.to(roomId).emit('uno:chat', { type: 'system', text: `🃏 ${player.name} crie UNO !` });
+      broadcastUnoRoom(roomId);
+    } else if (player.hand.length > 1) {
+      // Caught bluffing — no penalty in this implementation
+    }
+  });
+
+  socket.on('uno:callout', ({ roomId, targetId }) => {
+    // Call out a player who forgot to say UNO
+    const room = unoRooms[roomId];
+    if (!room || room.state !== 'playing') return;
+    const target = room.players.find(p => p.id === targetId);
+    if (!target || target.hand.length !== 1 || target.saidUno) return;
+
+    const drawn = unoDealCards(room, 2);
+    target.hand.push(...drawn);
+    io.to(roomId).emit('uno:chat', { type: 'system', text: `😅 ${target.name} a oublié de dire UNO ! +2 cartes !` });
+    broadcastUnoRoom(roomId);
+  });
+
+  socket.on('uno:chat', ({ roomId, text }) => {
+    const room = unoRooms[roomId];
+    if (!room) return;
+    const player = room.players.find(p => p.id === socket.id);
+    if (!player) return;
+    io.to(roomId).emit('uno:chat', { type: 'msg', name: player.name, text: text.trim().slice(0, 200) });
+  });
+
+  socket.on('disconnect', () => {
+    if (unoRoom && unoRooms[unoRoom]) {
+      const room = unoRooms[unoRoom];
+      const idx = room.players.findIndex(p => p.id === socket.id);
+      if (idx !== -1) {
+        const name = room.players[idx].name;
+        room.players.splice(idx, 1);
+        io.to(unoRoom).emit('uno:chat', { type: 'system', text: `${name} a quitté.` });
+        if (room.players.length === 0) {
+          delete unoRooms[unoRoom];
+        } else {
+          if (room.currentPlayerIndex >= room.players.length) room.currentPlayerIndex = 0;
+          const active = room.players.filter(p => p.hand.length > 0);
+          if (active.length <= 1 && room.state === 'playing') {
+            if (active[0]) endUnoGame(unoRoom, active[0]);
+          } else {
+            broadcastUnoRoom(unoRoom);
+          }
+        }
+      }
+    }
+  });
+});
+
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`PixelParty running on http://localhost:${PORT}`));

@@ -29,6 +29,90 @@ function generateTag() {
   return t;
 }
 
+// ── Profile backup / restore ────────────────────────────────────────────────
+
+function exportProfileCode() {
+  const profile = getProfile();
+  if (!profile) return null;
+  const data = { ...profile, friends: getFriends() };
+  try { return btoa(unescape(encodeURIComponent(JSON.stringify(data)))); }
+  catch { return null; }
+}
+
+function importProfileCode(code) {
+  try {
+    const data = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
+    if (!data.pseudo || !data.tag || !data.gender) return false;
+    localStorage.setItem('pp_pseudo', data.pseudo.slice(0, 16));
+    localStorage.setItem('pp_tag',    data.tag);
+    localStorage.setItem('pp_gender', data.gender);
+    if (Array.isArray(data.friends)) saveFriends(data.friends);
+    return true;
+  } catch { return false; }
+}
+
+function showBackupModal() {
+  const code = exportProfileCode();
+  if (!code) return;
+  let modal = document.getElementById('backup-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'backup-modal';
+    modal.className = 'bkp-overlay';
+    document.body.appendChild(modal);
+  }
+  modal.innerHTML = `
+    <div class="bkp-box">
+      <div class="bkp-icon">🔐</div>
+      <h2>Sauvegarde ton compte</h2>
+      <p>Copie ce code et garde-le précieusement. Il te permettra de récupérer ton profil, ta liste d'amis et ton tag si les données du navigateur sont effacées.</p>
+      <div class="bkp-code-wrap">
+        <textarea class="bkp-code" id="bkp-code-text" readonly>${escHtml(code)}</textarea>
+        <button class="btn btn-secondary sm" onclick="copyBackupCode()" id="bkp-copy-btn">📋 Copier</button>
+      </div>
+      <button class="btn btn-primary full" onclick="document.getElementById('backup-modal').style.display='none'">Fermer</button>
+    </div>
+  `;
+  modal.style.display = 'flex';
+}
+
+function copyBackupCode() {
+  const el = document.getElementById('bkp-code-text');
+  if (!el) return;
+  navigator.clipboard.writeText(el.value).then(() => {
+    const btn = document.getElementById('bkp-copy-btn');
+    if (btn) { btn.textContent = '✓ Copié !'; setTimeout(() => { btn.textContent = '📋 Copier'; }, 2000); }
+  }).catch(() => {
+    el.select();
+    document.execCommand('copy');
+  });
+}
+
+function showRestoreStep() {
+  const form = document.getElementById('ob-restore-form');
+  const main = document.getElementById('ob-main-form');
+  if (form) form.style.display = 'block';
+  if (main) main.style.display = 'none';
+}
+
+function cancelRestore() {
+  const form = document.getElementById('ob-restore-form');
+  const main = document.getElementById('ob-main-form');
+  if (form) form.style.display = 'none';
+  if (main) main.style.display = 'block';
+}
+
+function doRestoreProfile() {
+  const input = document.getElementById('ob-restore-code');
+  if (!input) return;
+  const ok = importProfileCode(input.value);
+  if (!ok) { showToast('Code invalide, vérifie et réessaie.'); return; }
+  const modal = document.getElementById('onboarding-modal');
+  if (modal) modal.style.display = 'none';
+  showToast('Profil restauré ! Bienvenue de retour 🎉');
+  initIdentity();
+}
+
 // ── Onboarding ─────────────────────────────────────────────────────────────
 
 function completeOnboarding() {
@@ -44,6 +128,8 @@ function completeOnboarding() {
   const modal = document.getElementById('onboarding-modal');
   if (modal) modal.style.display = 'none';
   initIdentity();
+  // Show backup code after first creation
+  setTimeout(() => showBackupModal(), 800);
 }
 
 // ── Init ───────────────────────────────────────────────────────────────────
@@ -87,6 +173,9 @@ function renderProfileWidget(profile) {
         <button class="btn btn-secondary sm" onclick="addFriend()">+</button>
       </div>
       <div id="friends-list"></div>
+      <div class="fp-footer">
+        <button class="btn btn-ghost sm full" onclick="showBackupModal();toggleFriendsPanel(event)">🔐 Sauvegarder mon compte</button>
+      </div>
     </div>
   `;
   renderFriendsList();
@@ -258,6 +347,7 @@ function acceptInvite() {
     'Quiz Éclair':      () => { window.location = `/quiz.html?room=${roomId}&auto=1`; },
     'Bombe à Mots':     () => { window.location = `/bomb.html?room=${roomId}&auto=1`; },
     'Menteur !':        () => { window.location = `/liar.html?room=${roomId}&auto=1`; },
+    'UNO':              () => { window.location = `/uno.html?room=${roomId}&auto=1`; },
   };
   const fn = routes[gameName];
   if (fn) fn();

@@ -17,7 +17,10 @@ function genRoomCode() {
 }
 
 function generateRoomCode() {
-  document.getElementById('input-room').value = genRoomCode();
+  const code = genRoomCode();
+  const el = document.getElementById('input-room');
+  if (el) el.value = code;
+  return code;
 }
 
 function joinSketchRoom() {
@@ -86,6 +89,7 @@ function spawnParticles() { spawnParticlesInto('particles', 30); }
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', () => {
+  if (!document.getElementById('page-home')) return; // not on index.html
   showPage('home');
   spawnParticles();
 

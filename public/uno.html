@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UNO – PixelParty 🎮</title>
+  <link rel="stylesheet" href="/css/main.css" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#7c6aff" />
+</head>
+<body>
+
+  <!-- ── PROFILE WIDGET ── -->
+  <div id="profile-widget" class="profile-widget"></div>
+
+  <!-- ── INVITE NOTIFICATION ── -->
+  <div id="invite-notification" class="invite-notif">
+    <div class="inv-content">
+      <div class="inv-info">
+        <span class="inv-icon">🎮</span>
+        <div>
+          <div class="inv-from"><strong id="invite-from"></strong> t'invite !</div>
+          <div class="inv-game" id="invite-game"></div>
+        </div>
+      </div>
+      <div class="inv-actions">
+        <button class="btn btn-primary sm" onclick="acceptInvite()">Rejoindre</button>
+        <button class="btn btn-ghost sm" onclick="dismissInvite()">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── UNO LOBBY PAGE ── -->
+  <div id="page-uno-lobby" class="page active">
+    <button class="btn-back" onclick="window.location='/'">← Retour</button>
+    <div class="lobby-wrap">
+      <div class="lobby-logo">🃏 UNO</div>
+      <div class="lobby-box">
+        <h2>Rejoindre une partie</h2>
+        <div class="field-group">
+          <label>Ton pseudo</label>
+          <input id="uno-input-name" type="text" maxlength="16" placeholder="Ex: CardShark" />
+        </div>
+        <div class="field-group">
+          <label>Code de salle</label>
+          <div class="row-inputs">
+            <input id="uno-input-room" type="text" maxlength="6" placeholder="Ex: ABC123" style="text-transform:uppercase" />
+            <button class="btn btn-secondary" onclick="document.getElementById('uno-input-room').value=genRoomCode()">Générer</button>
+          </div>
+        </div>
+        <button class="btn btn-primary full" onclick="joinUnoRoom()">Rejoindre</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── UNO GAME PAGE ── -->
+  <div id="page-uno-game" class="page">
+    <div class="game-layout uno-layout">
+
+      <!-- Sidebar gauche: joueurs -->
+      <div class="sidebar-left">
+        <div class="sidebar-title">Joueurs</div>
+        <div id="uno-players-list" class="uno-players-list"></div>
+        <div class="uno-info-bar">
+          <div id="uno-direction" class="uno-direction"></div>
+          <div id="uno-deck-count" class="uno-deck-info"></div>
+        </div>
+      </div>
+
+      <!-- Zone centrale -->
+      <div class="game-center uno-center">
+
+        <!-- Top bar -->
+        <div class="game-topbar">
+          <div class="topbar-left">
+            <button class="btn-back-sm" onclick="leaveUnoGame()">✕</button>
+            <span id="uno-room-code" class="room-code-badge"></span>
+          </div>
+          <div class="topbar-center">
+            <div id="uno-turn-indicator" class="uno-turn-indicator"></div>
+          </div>
+          <div class="topbar-right"></div>
+        </div>
+
+        <!-- Game board -->
+        <div class="uno-board">
+
+          <!-- Pending draw warning -->
+          <div id="uno-draw-badge" class="uno-draw-badge" style="display:none"></div>
+
+          <!-- Discard / Top card -->
+          <div class="uno-pile-area">
+            <div class="uno-pile-label">Défausse</div>
+            <div id="uno-top-card" class="uno-top-card-slot"></div>
+          </div>
+
+          <!-- Draw pile -->
+          <div class="uno-pile-area">
+            <div class="uno-pile-label">Pioche</div>
+            <button class="uno-deck-btn" id="uno-draw-btn" onclick="drawUnoCard()" disabled>
+              <div class="uno-card uno-card-back">🃏</div>
+            </button>
+          </div>
+
+          <!-- UNO! button -->
+          <button class="btn btn-danger uno-uno-btn" id="uno-say-uno-btn" onclick="sayUno()" style="display:none">
+            UNO !
+          </button>
+
+        </div>
+
+        <!-- Player's hand -->
+        <div class="uno-hand-area">
+          <div class="uno-hand-label">Ta main</div>
+          <div class="uno-hand" id="uno-hand"></div>
+        </div>
+
+        <!-- Waiting room overlay -->
+        <div id="uno-overlay-lobby" class="canvas-overlay" style="display:none">
+          <div class="lobby-particles" id="uno-lobby-particles"></div>
+          <div class="waiting-room-card">
+            <div class="wr-header">
+              <span class="wr-game-icon">🃏</span>
+              <span class="wr-game-title">UNO</span>
+              <button class="wr-close-btn" onclick="leaveUnoGame()" title="Quitter">✕</button>
+            </div>
+            <div class="wr-code-block">
+              <div class="wr-code-label">CODE DE SALLE</div>
+              <div class="wr-code-val" id="uno-overlay-room-code"></div>
+            </div>
+            <div class="wr-players-section">
+              <div class="wr-section-title">JOUEURS <span id="uno-players-count" class="wr-count"></span></div>
+              <div id="uno-wr-slots" class="wr-player-slots"></div>
+            </div>
+            <div class="waiting-friends-section">
+              <div class="wf-title">Inviter des amis en ligne</div>
+              <div id="waiting-friends-list"></div>
+            </div>
+            <div class="wr-footer">
+              <button class="btn btn-primary full" id="uno-start-btn" onclick="startUnoGame()" style="display:none">
+                🚀 Démarrer la partie
+              </button>
+              <p class="wr-hint" id="uno-overlay-hint">En attente de joueurs…</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Game end overlay -->
+        <div id="uno-overlay-end" class="canvas-overlay hidden" style="display:none">
+          <div class="overlay-content gameend">
+            <h2>🏆 Partie terminée !</h2>
+            <p>Gagnant : <strong id="uno-winner-name"></strong> 🎉</p>
+            <div id="uno-end-scores"></div>
+            <p class="overlay-hint">Nouvelle partie dans <span id="uno-restart-countdown">15</span>s…</p>
+          </div>
+        </div>
+
+        <!-- Wild color picker -->
+        <div id="uno-color-picker" class="uno-color-picker" style="display:none">
+          <div class="uno-color-picker-box">
+            <div class="uno-cp-title">Choisis une couleur</div>
+            <div class="uno-cp-colors">
+              <button class="uno-cp-btn uno-cp-rouge" onclick="chooseWildColor('rouge')">Rouge</button>
+              <button class="uno-cp-btn uno-cp-bleu"  onclick="chooseWildColor('bleu')">Bleu</button>
+              <button class="uno-cp-btn uno-cp-vert"  onclick="chooseWildColor('vert')">Vert</button>
+              <button class="uno-cp-btn uno-cp-jaune" onclick="chooseWildColor('jaune')">Jaune</button>
+            </div>
+            <button class="btn btn-ghost sm" style="margin-top:10px;width:100%" onclick="cancelColorPicker()">Annuler</button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Sidebar droite: chat -->
+      <div class="sidebar-right">
+        <div class="sidebar-title">Chat</div>
+        <div id="uno-chat-messages" class="chat-messages"></div>
+        <div class="chat-input-row">
+          <input id="uno-chat-input" type="text" placeholder="Message…" maxlength="200"
+                 onkeydown="if(event.key==='Enter')sendUnoChat()" />
+          <button class="btn btn-primary sm" onclick="sendUnoChat()">➤</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/notifications.js"></script>
+  <script src="/js/identity.js"></script>
+  <script src="/js/main.js"></script>
+  <script src="/js/uno.js"></script>
+
+</body>
+</html>
